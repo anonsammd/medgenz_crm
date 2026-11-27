@@ -1,0 +1,444 @@
+  <script>
+    var ALL_LEADS = [], SELECTED_LEAD = null, IS_ADMIN = false, CURRENT_USER_EMAIL = "", CURRENT_USER_NAME = "", FU_FILTER = "ALL";
+
+// Har person ka colour (Data validation colours ke hisaab se)
+var PEOPLE = {
+  abid:     {bg:'#e6e8eb', bd:'#9aa0a6', tx:'#202124'},
+  krishna:  {bg:'#fbd0cb', bd:'#e0756a', tx:'#5c1a13'},
+  ramanand: {bg:'#fde9a2', bd:'#e0b000', tx:'#463600'},
+  vishal:   {bg:'#3c4043', bd:'#111111', tx:'#ffffff'},
+  komal:    {bg:'#d3ebc4', bd:'#6fb85a', tx:'#1d4811'},
+  sanjana:  {bg:'#e5d3f6', bd:'#a678d8', tx:'#3b1a62'},
+  mozzamil: {bg:'#c4e2f8', bd:'#4aa0dc', tx:'#0a3857'},
+  arushi:   {bg:'#eceef1', bd:'#b3b8bf', tx:'#202124'},
+  kishan:   {bg:'#ffd9d2', bd:'#f0705c', tx:'#6a1a10'},
+  sahil:    {bg:'#fdd1b0', bd:'#f08a45', tx:'#5a2905'}
+};
+var DEFAULT_COLOR = {bg:'#e8f0fe', bd:'#1a73e8', tx:'#1f2328'};
+
+function personColor(name) {
+  var low = (name || "").toLowerCase();
+  if (low.indexOf("muzzamil") !== -1) return PEOPLE.mozzamil;
+  for (var k in PEOPLE) { if (low.indexOf(k) !== -1) return PEOPLE[k]; }
+  return DEFAULT_COLOR;
+}
+function esc(s) { return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+var SOURCE_COLORS = {
+  "indiamart": {bg:'#b00000', tx:'#fff'}, "referral": {bg:'#fbcdb5', tx:'#5a2905'},
+  "organic": {bg:'#1c5fb8', tx:'#fff'}, "online ads": {bg:'#12804f', tx:'#fff'},
+  "data calling": {bg:'#6a3fa0', tx:'#fff'}, "ground level visit": {bg:'#7a3e0c', tx:'#fff'},
+  "trade india": {bg:'#e1d0f0', tx:'#4a2a6e'}
+};
+function sourceChip(src) {
+  var t = (src || "").toString().trim();
+  if (!t) return '<span class="exec-chip" style="background:#f1f3f4;color:#5f6368">Source: —</span>';
+  var c = SOURCE_COLORS[t.toLowerCase()] || {bg:'#e8eaed', tx:'#202124'};
+  return '<span class="exec-chip" style="background:' + c.bg + ';color:' + c.tx + '">📥 ' + esc(t) + '</span>';
+}
+function fillSelect(id, opts, preferred) {
+  if (!opts || !opts.length) return;
+  var el = document.getElementById(id), cur = el.value || preferred || "";
+  el.innerHTML = opts.map(function(o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('');
+  if (opts.indexOf(cur) !== -1) el.value = cur;
+}
+function daysText(v) {
+  var n = parseInt(v, 10);
+  return isNaN(n) ? (v || "—") : n + (n === 1 ? " day" : " days");
+}
+function daysCls(v) {
+  var n = parseInt(v, 10);
+  if (isNaN(n)) return "";
+  return n <= 15 ? " d-g" : (n <= 60 ? " d-a" : " d-r");
+}
+function toast(msg) {
+  var t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show');
+  setTimeout(function() { t.classList.remove('show'); }, 2200);
+}
+function showPane(p) {
+  document.getElementById('mainContainer').classList.toggle('show-right', p === 'right');
+  window.scrollTo(0, 0);
+}
+
+document.getElementById('logDate').valueAsDate = new Date();
+function setHdr() { document.documentElement.style.setProperty('--hdr', document.querySelector('.header').offsetHeight + 'px'); }
+window.addEventListener('resize', setHdr); setHdr();
+document.getElementById('loginPin').addEventListener('keydown', function(e) { if (e.key === 'Enter') doLogin(); });
+
+function getTodayIso() {
+  var d = new Date();
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+}
+function getPlus7Iso() {
+  var d = new Date(Date.now() + 7 * 86400000);
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+}
+function setFollowupFilter(mode) {
+  FU_FILTER = mode;
+  ["ALL","OVERDUE","TODAY","UPCOMING"].forEach(function(m) { document.getElementById("pill-" + m).classList.remove("active"); });
+  document.getElementById("pill-" + mode).classList.add("active");
+  renderLeads();
+}
+function normalizePersonName(name) {
+  if (!name) return "";
+  var low = name.toLowerCase().trim();
+  if (low.indexOf("mozzamil") !== -1 || low.indexOf("muzzamil") !== -1) return "Mr. Mozzamil";
+  if (low.indexOf("kishan") !== -1) return "Mr. Kishan";
+  if (low.indexOf("komal") !== -1) return "Mrs. Komal";
+  if (low.indexOf("sanjana") !== -1) return "Mrs. Sanjana";
+  if (low.indexOf("sahil") !== -1) return "Mr. Sahil";
+  if (low.indexOf("vishal") !== -1) return "Mr. Vishal";
+  if (low.indexOf("ramanand") !== -1) return "Mr. Ramanand";
+  if (low.indexOf("krishna") !== -1) return "Mr. Krishna";
+  if (low.indexOf("abid") !== -1) return "Mr. Abid";
+  return name.trim();
+}
+
+function doLogin(savedEmail, savedPin) {
+  var email = (typeof savedEmail === 'string' && savedEmail) || document.getElementById('loginEmail').value.trim();
+  var pin = (typeof savedPin === 'string' && savedPin) || document.getElementById('loginPin').value.trim();
+  if (!email || !pin) { document.getElementById('loginErr').innerText = "Email aur PIN dono daalein."; return; }
+  var btn = document.getElementById('loginBtn');
+  btn.disabled = true; btn.innerText = "Checking...";
+  google.script.run
+    .withSuccessHandler(function(res) {
+      localStorage.setItem("medgenz_email", email);
+      localStorage.setItem("medgenz_pin", pin);
+      CURRENT_USER_EMAIL = res.userEmail;
+      CURRENT_USER_NAME = res.displayName;
+      document.getElementById('loginOverlay').style.display = "none";
+      btn.disabled = false; btn.innerText = "Login to CRM";
+      applyCRMData(res);
+    })
+    .withFailureHandler(function(err) {
+      localStorage.removeItem("medgenz_email");
+      localStorage.removeItem("medgenz_pin");
+      document.getElementById('loginOverlay').style.display = "flex";
+      document.getElementById('loginErr').innerText = err.message;
+      btn.disabled = false; btn.innerText = "Login to CRM";
+    })
+    .verifyAndGetCRMData(email, pin);
+}
+function logout() {
+  localStorage.removeItem("medgenz_email");
+  localStorage.removeItem("medgenz_pin");
+  location.reload();
+}
+function reloadLeads(keepRow) {
+  var e = localStorage.getItem("medgenz_email"), p = localStorage.getItem("medgenz_pin");
+  google.script.run.withSuccessHandler(function(res) { applyCRMData(res, keepRow); }).verifyAndGetCRMData(e, p);
+}
+function applyCRMData(res, keepRow) {
+  ALL_LEADS = res.leads || [];
+  fillSelect('newCategory', res.categoryOptions, 'Doctor');
+  fillSelect('newSource', res.sourceOptions, 'Indiamart');
+  IS_ADMIN = res.isAdmin;
+  CURRENT_USER_NAME = res.displayName;
+  document.getElementById('userBadge').innerText = res.displayName + " (" + ALL_LEADS.length + ") • " + res.role;
+  if (IS_ADMIN) {
+    document.getElementById('filterAssignee').style.display = "block";
+    document.getElementById('adminReassignBox').style.display = "grid";
+    document.getElementById('adminNewExecBox').style.display = "block";
+    populateAssigneeFilter();
+  }
+  renderLeads();
+  if (keepRow) {
+    var found = ALL_LEADS.find(function(l) { return l.row === keepRow; });
+    if (found) selectLead(found, true);
+  }
+}
+function populateAssigneeFilter() {
+  var sel = document.getElementById('filterAssignee'), current = sel.value, counts = {};
+  ALL_LEADS.forEach(function(l) {
+    var e1 = normalizePersonName(l.salesExec), e2 = normalizePersonName(l.assignedTo);
+    if (e1 && e1 !== "Unassigned") counts[e1] = (counts[e1] || 0) + 1;
+    if (e2 && e2 !== "Unassigned" && e2 !== e1) counts[e2] = (counts[e2] || 0) + 1;
+  });
+  sel.innerHTML = '<option value="ALL">All Team / Seniors (' + ALL_LEADS.length + ')</option>';
+  Object.keys(counts).sort().forEach(function(n) {
+    sel.innerHTML += '<option value="' + esc(n) + '">' + esc(n) + ' (' + counts[n] + ')</option>';
+  });
+  sel.value = current || "ALL";
+}
+
+function renderLeads() {
+  var q = document.getElementById('searchInput').value.toLowerCase();
+  var st = document.getElementById('filterStatus').value;
+  var emp = document.getElementById('filterAssignee').value;
+  var todayIso = getTodayIso(), plus7Iso = getPlus7Iso();
+
+  var baseLeads = ALL_LEADS.filter(function(l) {
+    var matchQ = !q || (l.leadName + " " + l.phone + " " + l.clientEmail + " " + l.hospital + " " + l.city).toLowerCase().indexOf(q) !== -1;
+    var matchSt = (st === "ALL") || (l.status === st);
+    var matchEmp = (emp === "ALL") || (normalizePersonName(l.salesExec) === emp) || (normalizePersonName(l.assignedTo) === emp);
+    return matchQ && matchSt && matchEmp;
+  });
+
+  var cntOverdue = 0, cntToday = 0, cntUpcoming = 0;
+  baseLeads.forEach(function(l) {
+    if (l.nextFollowup) {
+      if (l.nextFollowup.isoDate < todayIso) cntOverdue++;
+      else if (l.nextFollowup.isoDate === todayIso) cntToday++;
+      else if (l.nextFollowup.isoDate <= plus7Iso) cntUpcoming++;
+    }
+  });
+  document.getElementById('cnt-ALL').innerText = baseLeads.length;
+  document.getElementById('cnt-OVERDUE').innerText = cntOverdue;
+  document.getElementById('cnt-TODAY').innerText = cntToday;
+  document.getElementById('cnt-UPCOMING').innerText = cntUpcoming;
+
+  var filtered = baseLeads.filter(function(l) {
+    if (FU_FILTER === "ALL") return true;
+    if (!l.nextFollowup) return false;
+    if (FU_FILTER === "OVERDUE") return l.nextFollowup.isoDate < todayIso;
+    if (FU_FILTER === "TODAY") return l.nextFollowup.isoDate === todayIso;
+    if (FU_FILTER === "UPCOMING") return l.nextFollowup.isoDate > todayIso && l.nextFollowup.isoDate <= plus7Iso;
+    return true;
+  });
+
+  var totalAmt = 0;
+  filtered.forEach(function(l) {
+    var num = parseFloat((l.amount || "0").toString().replace(/[^0-9.]/g, ""));
+    if (!isNaN(num)) totalAmt += num;
+  });
+  document.getElementById('filteredCountText').innerText = "Showing: " + filtered.length + " Leads";
+  document.getElementById('filteredAmountText').innerText = "Total: ₹" + totalAmt.toLocaleString('en-IN');
+
+  var listEl = document.getElementById('leadList');
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#5f6368">Is filter mein koi client nahi hai.</div>';
+    return;
+  }
+  listEl.innerHTML = filtered.map(function(l) {
+    var isAct = SELECTED_LEAD && SELECTED_LEAD.row === l.row ? ' active' : '';
+    var stClass = 'st-' + (l.status || 'WARM').replace(/\s+/g, '');
+    var amtHtml = (l.amount && l.amount !== "0") ? ' • <span class="amt-tag">₹' + esc(l.amount) + '</span>' : '';
+    var c = personColor(l.salesExec);
+    var fuHtml = "";
+    if (l.nextFollowup) {
+      var fuCls = l.nextFollowup.isoDate < todayIso ? "overdue" : (l.nextFollowup.isoDate === todayIso ? "today" : "");
+      fuHtml = '<div><span class="fu-tag ' + fuCls + '">📅 ' + esc(l.nextFollowup.type) + ': ' + esc(l.nextFollowup.displayDate) + ' (' + esc(l.nextFollowup.time) + ')</span></div>';
+    }
+    var scopeHtml = l.scopeOfWork ? '<div class="lead-scope">🛠 ' + esc(l.scopeOfWork) + '</div>' : '';
+    return '<div class="lead-item' + isAct + '" style="border-left-color:' + c.bd + '" onclick="selectLeadByRow(' + l.row + ')">' +
+      '<div class="lead-top"><span class="lead-name">' + esc(l.leadName) + '</span><div class="lead-right"><span class="status-badge ' + stClass + '">' + esc(l.status) + '</span>' +
+        '<span class="lt' + daysCls(l.daysLapsed) + '">📅 ' + esc(l.leadDate || "—") + ' • ⏳ ' + esc(daysText(l.daysLapsed)) + '</span></div></div>' +
+      '<div class="lead-sub">' + esc(l.hospital || 'NA') + amtHtml + '</div>' + scopeHtml +
+      '<div class="chip-row"><span class="exec-chip" style="background:' + c.bg + ';color:' + c.tx + ';border-color:' + c.bd + '">' + esc(l.salesExec) + '</span>' + sourceChip(l.source) + '</div>' +
+      fuHtml + '</div>';
+  }).join('');
+}
+
+function selectLeadByRow(row) {
+  var lead = ALL_LEADS.find(function(l) { return l.row === row; });
+  if (lead) selectLead(lead);
+}
+
+// History ko entries mein todna aur har person ke colour mein dikhana
+function buildHistory(text) {
+  var legend = document.getElementById('histLegend');
+  if (!text) { legend.innerHTML = ""; return '<div class="empty-hist">Abhi tak koi conversation nahi hai.</div>'; }
+  var entries = [];
+  text.split("\n").forEach(function(line) {
+    if (!line.trim()) return;
+    if (/^\s*\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}(\s|:|$)/.test(line) || entries.length === 0) entries.push(line.trim());
+    else entries[entries.length - 1] += "\n" + line;
+  });
+  var seen = {}, legendHtml = "";
+  var html = entries.map(function(e) {
+    var who = "", date = "", body = e;
+    var am = body.match(/\(\s*((?:Mr|Mrs|Miss|Ms)\.?\s+[A-Za-z]+|Admin\s*\(Sales\))\s*\)\s*$/i);
+    if (am) { who = am[1].trim(); body = body.slice(0, am.index).trim(); }
+    var dm = body.match(/^\s*(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4})\s*(?::|-|–)?\s*/);
+    if (dm) { date = dm[1]; body = body.slice(dm[0].length); }
+    var chips = "";
+    var fm = body.match(/\[Next Follow-up:\s*([^\]]+)\]/i);
+    if (fm) { chips += '<span class="chip">📅 ' + esc(fm[1]) + '</span>'; body = body.replace(fm[0], ""); }
+    body = body.replace(/\[File:\s*([^\]]*?)\s*->\s*(https?:\/\/[^\s\]]+)\]/g, function(_, name, url) {
+      chips += '<a class="chip" href="' + esc(url) + '" target="_blank">📎 ' + esc(name) + '</a>';
+      return "";
+    });
+    var bodyHtml = esc(body.trim()).replace(/(https?:\/\/[^\s\]<]+)/g, '<a class="chip" href="$1" target="_blank">🔗 Open link</a>');
+    var c = who ? personColor(who) : {bg:'#f1f3f4', bd:'#9aa0a6', tx:'#202124'};
+    var key = who;
+    if (key && !seen[key]) {
+      seen[key] = 1;
+      legendHtml += '<span class="exec-chip" style="background:' + c.bg + ';color:' + c.tx + ';border-color:' + c.bd + '">' + esc(key) + '</span>';
+    }
+    return '<div class="msg" style="background:' + c.bg + ';color:' + c.tx + ';border-left-color:' + c.bd + '">' +
+      '<div class="msg-h"><span class="msg-who">' + esc(who || "Note") + '</span><span class="msg-d">' + esc(date) + '</span></div>' +
+      '<div class="msg-b">' + bodyHtml + '</div>' + (chips ? '<div class="chips">' + chips + '</div>' : '') + '</div>';
+  }).join('');
+  legend.innerHTML = legendHtml;
+  return html;
+}
+
+function setBadge(id, label, name) {
+  var el = document.getElementById(id), c = personColor(name);
+  el.innerText = label + name;
+  el.style.background = c.bg; el.style.color = c.tx; el.style.borderColor = c.bd;
+}
+
+function selectLead(lead, keepScroll) {
+  SELECTED_LEAD = lead;
+  renderLeads();
+  document.getElementById('emptyView').style.display = 'none';
+  document.getElementById('newLeadView').style.display = 'none';
+  document.getElementById('detailView').style.display = 'block';
+  if (!keepScroll) showPane('right'); else document.getElementById('mainContainer').classList.add('show-right');
+
+  document.getElementById('detName').innerText = lead.leadName + " (" + lead.category + ")";
+  var locDisplay = lead.mapLocation || lead.city || "No Location";
+  document.getElementById('detMeta').innerHTML = esc(lead.hospital || "NA") +
+    ' • <span class="map-link-inline" onclick="openGoogleMaps()" title="Open in Google Maps">📍 ' + esc(locDisplay) + '</span>' +
+    ' • Source: ' + esc(lead.source);
+
+  setBadge('detExecBadge', "Exec: ", lead.salesExec);
+  setBadge('detSeniorBadge', "Senior: ", lead.assignedTo);
+  document.getElementById('detStats').innerHTML =
+    '<div class="stat"><small>📅 Lead Date</small><b>' + esc(lead.leadDate || "—") + '</b></div>' +
+    '<div class="stat"><small>⏳ Days Lapsed</small><b>' + esc(daysText(lead.daysLapsed)) + '</b></div>' +
+    '<div class="stat"><small>💬 Last Interaction</small><b>' + esc(lead.lastInteraction || "—") + '</b></div>' +
+    '<div class="stat"><small>📞 Last Called</small><b>' + esc(lead.lastCalled === "" || lead.lastCalled == null ? "—" : daysText(lead.lastCalled) + (isNaN(parseInt(lead.lastCalled, 10)) ? "" : " ago")) + '</b></div>' +
+    '<div class="stat"><small>📥 Lead Came From</small>' + sourceChip(lead.source) + '</div>' +
+    '<div class="stat wide"><small>🛠 Scope of Work</small><b>' + esc(lead.scopeOfWork || "—") + '</b></div>';
+  document.getElementById('detPhone').value = lead.phone || "";
+  document.getElementById('detEmail').value = lead.clientEmail || "";
+  document.getElementById('detAmount').value = lead.amount || "";
+  document.getElementById('detCity').value = lead.city || "";
+  document.getElementById('detMapLocation').value = lead.mapLocation || "";
+  document.getElementById('detStatus').value = lead.status;
+  if (IS_ADMIN) {
+    document.getElementById('detExecSelect').value = normalizePersonName(lead.salesExec);
+    document.getElementById('detSeniorSelect').value = normalizePersonName(lead.assignedTo);
+  }
+  document.getElementById('detHistory').innerHTML = buildHistory(lead.remarks);
+  document.getElementById('logNote').value = "";
+  document.getElementById('followupDate').value = "";
+  document.getElementById('clientFile').value = "";
+}
+
+function openWhatsApp() {
+  var rawPhone = document.getElementById('detPhone').value || (SELECTED_LEAD ? SELECTED_LEAD.phone : "");
+  var digits = rawPhone.replace(/\D/g, "");
+  if (!digits || digits.length < 10) { alert("Kripya pehle client ka valid 10-digit mobile number daalein."); return; }
+  if (digits.length === 10) digits = "91" + digits;
+  var clientName = SELECTED_LEAD ? SELECTED_LEAD.leadName : "";
+  var msg = "Hello " + clientName + ", greetings from MedGenz! This is " + CURRENT_USER_NAME + " connecting regarding your requirement.";
+  window.open("https://wa.me/" + digits + "?text=" + encodeURIComponent(msg), "_blank");
+}
+function openEmailClient() {
+  var toEmail = document.getElementById('detEmail').value.trim() || (SELECTED_LEAD ? SELECTED_LEAD.clientEmail : "");
+  if (!toEmail || toEmail === "NA") { alert("Kripya pehle client ki valid Email ID daalein."); return; }
+  var clientName = SELECTED_LEAD ? SELECTED_LEAD.leadName : "";
+  var subject = "MedGenz Medical Equipment / Requirement - " + clientName;
+  var body = "Dear " + clientName + ",\n\nGreetings from MedGenz!\n\nThis is " + CURRENT_USER_NAME + " connecting regarding your medical equipment requirement.\n\nBest Regards,\n" + CURRENT_USER_NAME + "\nMedGenz Team";
+  window.open("https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(toEmail) + "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body), "_blank");
+}
+function openGoogleMaps() {
+  var mapVal = document.getElementById('detMapLocation').value.trim();
+  var cityVal = document.getElementById('detCity').value.trim();
+  var hospVal = SELECTED_LEAD && SELECTED_LEAD.hospital && SELECTED_LEAD.hospital !== "NA" ? SELECTED_LEAD.hospital : "";
+  var query = mapVal || (hospVal ? hospVal + ", " + cityVal : cityVal);
+  if (!query) { alert("Kripya pehle City ya Address / Google Maps link daalein."); return; }
+  if (query.indexOf("http://") === 0 || query.indexOf("https://") === 0) window.open(query, "_blank");
+  else window.open("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query), "_blank");
+}
+function openNewLeadForm() {
+  SELECTED_LEAD = null;
+  renderLeads();
+  document.getElementById('emptyView').style.display = 'none';
+  document.getElementById('detailView').style.display = 'none';
+  document.getElementById('newLeadView').style.display = 'block';
+  showPane('right');
+}
+
+function saveClientUpdate() {
+  if (!SELECTED_LEAD) return;
+  var btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.innerText = "Saving & Syncing...";
+  var payload = {
+    userEmail: CURRENT_USER_EMAIL,
+    row: SELECTED_LEAD.row,
+    dateStr: document.getElementById('logDate').value,
+    status: document.getElementById('detStatus').value,
+    phone: document.getElementById('detPhone').value.trim(),
+    clientEmail: document.getElementById('detEmail').value.trim(),
+    city: document.getElementById('detCity').value.trim(),
+    mapLocation: document.getElementById('detMapLocation').value.trim(),
+    amount: document.getElementById('detAmount').value.trim(),
+    salesExec: IS_ADMIN ? document.getElementById('detExecSelect').value : null,
+    assignedTo: IS_ADMIN ? document.getElementById('detSeniorSelect').value : null,
+    note: document.getElementById('logNote').value.trim(),
+    followupType: document.getElementById('followupType').value,
+    followupDate: document.getElementById('followupDate').value,
+    followupTime: document.getElementById('followupTime').value,
+    fileData: null
+  };
+  var file = document.getElementById('clientFile').files[0];
+  if (file) {
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      payload.fileData = { bytes: e.target.result.split(',')[1], mimeType: file.type || "application/octet-stream", fileName: file.name };
+      sendUpdate(payload);
+    };
+    reader.readAsDataURL(file);
+  } else sendUpdate(payload);
+}
+function sendUpdate(payload) {
+  google.script.run
+    .withSuccessHandler(function() {
+      var btn = document.getElementById('saveBtn');
+      btn.disabled = false; btn.innerText = "Save Remark & Sync Calendar";
+      toast("✅ Saved & calendar synced");
+      reloadLeads(payload.row);
+    })
+    .withFailureHandler(function(err) {
+      alert("Error: " + err.message);
+      var btn = document.getElementById('saveBtn');
+      btn.disabled = false; btn.innerText = "Save Remark & Sync Calendar";
+    })
+    .updateLeadCRM(payload);
+}
+
+function submitNewLead() {
+  var name = document.getElementById('newName').value.trim();
+  if (!name) { alert("Client Name dalna zaroori hai."); return; }
+  var btn = document.getElementById('createBtn');
+  btn.disabled = true; btn.innerText = "Creating...";
+  var data = {
+    userEmail: CURRENT_USER_EMAIL,
+    leadName: name,
+    phone: document.getElementById('newPhone').value.trim(),
+    clientEmail: document.getElementById('newEmail').value.trim(),
+    category: document.getElementById('newCategory').value,
+    hospital: document.getElementById('newHospital').value.trim(),
+    city: document.getElementById('newCity').value.trim(),
+    mapLocation: document.getElementById('newMapLocation').value.trim(),
+    amount: document.getElementById('newAmount').value.trim(),
+    source: document.getElementById('newSource').value,
+    status: document.getElementById('newStatus').value,
+    salesExec: IS_ADMIN ? document.getElementById('newExecSelect').value : null,
+    assignedSenior: document.getElementById('newSeniorSelect').value,
+    scopeOfWork: document.getElementById('newScope').value.trim(),
+    initialRemark: document.getElementById('newRemark').value.trim()
+  };
+  google.script.run
+    .withSuccessHandler(function() {
+      ["newName","newPhone","newEmail","newHospital","newCity","newMapLocation","newAmount","newScope","newRemark"].forEach(function(id) { document.getElementById(id).value = ""; });
+      btn.disabled = false; btn.innerText = "Create Lead";
+      document.getElementById('newLeadView').style.display = 'none';
+      document.getElementById('emptyView').style.display = 'block';
+      toast("✅ Lead created");
+      showPane('left');
+      reloadLeads();
+    })
+    .withFailureHandler(function(err) {
+      alert("Error: " + err.message);
+      btn.disabled = false; btn.innerText = "Create Lead";
+    })
+    .createNewLeadCRM(data);
+}
+
+var savedE = localStorage.getItem("medgenz_email"), savedP = localStorage.getItem("medgenz_pin");
+if (savedE && savedP) doLogin(savedE, savedP);
+  </script>
