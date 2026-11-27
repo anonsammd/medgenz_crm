@@ -1,5 +1,20 @@
   <script>
-    var ALL_LEADS = [], SELECTED_LEAD = null, IS_ADMIN = false, CURRENT_USER_EMAIL = "", CURRENT_USER_NAME = "", FU_FILTER = "ALL";
+    var ALL_LEADS = [], SELECTED_LEAD = null, IS_ADMIN = false, CURRENT_USER_EMAIL = "", CURRENT_USER_PIN = "", CURRENT_USER_NAME = "", FU_FILTER = "ALL";
+var EDIT_REQUEST_LABELS = {
+  leadName: "Lead name",
+  category: "Category",
+  hospital: "Hospital / Company",
+  status: "Status",
+  source: "Lead source",
+  salesExec: "Sales executive",
+  assignedTo: "Senior / closer",
+  phone: "Contact number",
+  clientEmail: "Client email",
+  amount: "Deal amount",
+  city: "City / State",
+  mapLocation: "Address / Maps link",
+  scopeOfWork: "Scope of work"
+};
 
 // Har person ka colour (Data validation colours ke hisaab se)
 var PEOPLE = {
@@ -104,6 +119,7 @@ function doLogin(savedEmail, savedPin) {
       localStorage.setItem("medgenz_email", email);
       localStorage.setItem("medgenz_pin", pin);
       CURRENT_USER_EMAIL = res.userEmail;
+      CURRENT_USER_PIN = pin;
       CURRENT_USER_NAME = res.displayName;
       document.getElementById('loginOverlay').style.display = "none";
       btn.disabled = false; btn.innerText = "Login to CRM";
@@ -134,11 +150,13 @@ function applyCRMData(res, keepRow) {
   IS_ADMIN = res.isAdmin;
   CURRENT_USER_NAME = res.displayName;
   document.getElementById('userBadge').innerText = res.displayName + " (" + ALL_LEADS.length + ") • " + res.role;
+  document.getElementById('adminEditsToolbar').style.display = IS_ADMIN ? "flex" : "none";
   if (IS_ADMIN) {
     document.getElementById('filterAssignee').style.display = "block";
     document.getElementById('adminReassignBox').style.display = "grid";
     document.getElementById('adminNewExecBox').style.display = "block";
     populateAssigneeFilter();
+    loadAdminEditRequests();
   }
   renderLeads();
   if (keepRow) {
@@ -248,8 +266,11 @@ function buildHistory(text) {
     var who = "", date = "", body = e;
     var am = body.match(/\(\s*((?:Mr|Mrs|Miss|Ms)\.?\s+[A-Za-z]+|Admin\s*\(Sales\))\s*\)\s*$/i);
     if (am) { who = am[1].trim(); body = body.slice(0, am.index).trim(); }
-    var dm = body.match(/^\s*(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4})\s*(?::|-|–)?\s*/);
-    if (dm) { date = dm[1]; body = body.slice(dm[0].length); }
+    var dm = body.match(/^\s*(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4})(?:\s+(\d{2}:\d{2}:\d{2}))?\s*(?::|-|–)?\s*/);
+    if (dm) {
+      date = dm[1] + (dm[2] ? " • " + dm[2] : "");
+      body = body.slice(dm[0].length);
+    }
     var chips = "";
     var fm = body.match(/\[Next Follow-up:\s*([^\]]+)\]/i);
     if (fm) { chips += '<span class="chip">📅 ' + esc(fm[1]) + '</span>'; body = body.replace(fm[0], ""); }
@@ -283,6 +304,8 @@ function selectLead(lead, keepScroll) {
   renderLeads();
   document.getElementById('emptyView').style.display = 'none';
   document.getElementById('newLeadView').style.display = 'none';
+  document.getElementById('editRequestView').style.display = 'none';
+  document.getElementById('adminEditsView').style.display = 'none';
   document.getElementById('detailView').style.display = 'block';
   if (!keepScroll) showPane('right'); else document.getElementById('mainContainer').classList.add('show-right');
 
@@ -307,6 +330,10 @@ function selectLead(lead, keepScroll) {
   document.getElementById('detCity').value = lead.city || "";
   document.getElementById('detMapLocation').value = lead.mapLocation || "";
   document.getElementById('detStatus').value = lead.status;
+  ["detPhone", "detEmail", "detAmount", "detCity", "detMapLocation", "detStatus"].forEach(function(id) {
+    document.getElementById(id).disabled = !IS_ADMIN;
+  });
+  document.getElementById('editLockNotice').style.display = IS_ADMIN ? "none" : "flex";
   if (IS_ADMIN) {
     document.getElementById('detExecSelect').value = normalizePersonName(lead.salesExec);
     document.getElementById('detSeniorSelect').value = normalizePersonName(lead.assignedTo);
@@ -348,8 +375,181 @@ function openNewLeadForm() {
   renderLeads();
   document.getElementById('emptyView').style.display = 'none';
   document.getElementById('detailView').style.display = 'none';
+  document.getElementById('editRequestView').style.display = 'none';
+  document.getElementById('adminEditsView').style.display = 'none';
   document.getElementById('newLeadView').style.display = 'block';
   showPane('right');
+}
+
+function copyRequestSelectOptions(sourceId, targetId, selectedValue) {
+  var source = document.getElementById(sourceId);
+  var target = document.getElementById(targetId);
+  target.innerHTML = source.innerHTML;
+
+  var hasValue = Array.prototype.some.call(target.options, function(option) {
+    return option.value === selectedValue;
+  });
+  if (!hasValue) {
+    var option = document.createElement('option');
+    option.value = selectedValue;
+    option.textContent = selectedValue || "(blank)";
+    target.appendChild(option);
+  }
+  target.value = selectedValue;
+}
+
+function openEditRequestForm() {
+  if (!SELECTED_LEAD || IS_ADMIN) return;
+
+  var lead = SELECTED_LEAD;
+  document.getElementById('editReqLeadName').value = lead.leadName || "";
+  document.getElementById('editReqHospital').value = lead.hospital || "";
+  document.getElementById('editReqPhone').value = lead.phone || "";
+  document.getElementById('editReqClientEmail').value = lead.clientEmail || "";
+  document.getElementById('editReqAmount').value = lead.amount || "";
+  document.getElementById('editReqCity').value = lead.city || "";
+  document.getElementById('editReqMapLocation').value = lead.mapLocation || "";
+  document.getElementById('editReqScopeOfWork').value = lead.scopeOfWork || "";
+
+  copyRequestSelectOptions('newCategory', 'editReqCategory', lead.category || "");
+  copyRequestSelectOptions('detStatus', 'editReqStatus', lead.status || "");
+  copyRequestSelectOptions('newSource', 'editReqSource', lead.source || "");
+  copyRequestSelectOptions('detExecSelect', 'editReqSalesExec', lead.salesExec || "");
+  copyRequestSelectOptions('detSeniorSelect', 'editReqAssignedTo', lead.assignedTo || "");
+
+  document.getElementById('detailView').style.display = 'none';
+  document.getElementById('newLeadView').style.display = 'none';
+  document.getElementById('adminEditsView').style.display = 'none';
+  document.getElementById('editRequestView').style.display = 'block';
+}
+
+function cancelEditRequest() {
+  document.getElementById('editRequestView').style.display = 'none';
+  document.getElementById('detailView').style.display = 'block';
+}
+
+function submitEditRequest() {
+  if (!SELECTED_LEAD || IS_ADMIN) return;
+
+  var values = {
+    leadName: document.getElementById('editReqLeadName').value.trim(),
+    category: document.getElementById('editReqCategory').value.trim(),
+    hospital: document.getElementById('editReqHospital').value.trim(),
+    status: document.getElementById('editReqStatus').value.trim(),
+    source: document.getElementById('editReqSource').value.trim(),
+    salesExec: document.getElementById('editReqSalesExec').value.trim(),
+    assignedTo: document.getElementById('editReqAssignedTo').value.trim(),
+    phone: document.getElementById('editReqPhone').value.trim(),
+    clientEmail: document.getElementById('editReqClientEmail').value.trim(),
+    amount: document.getElementById('editReqAmount').value.trim(),
+    city: document.getElementById('editReqCity').value.trim(),
+    mapLocation: document.getElementById('editReqMapLocation').value.trim(),
+    scopeOfWork: document.getElementById('editReqScopeOfWork').value.trim()
+  };
+  var changes = {};
+  Object.keys(values).forEach(function(field) {
+    var currentValue = (SELECTED_LEAD[field] || "").toString().trim();
+    if (values[field] !== currentValue) changes[field] = values[field];
+  });
+
+  if (Object.keys(changes).length === 0) {
+    toast("No changes to request");
+    return;
+  }
+
+  var button = document.getElementById('sendEditRequestBtn');
+  button.disabled = true;
+  button.innerText = "Sending Request...";
+  google.script.run
+    .withSuccessHandler(function() {
+      button.disabled = false;
+      button.innerText = "Send Edit Request";
+      cancelEditRequest();
+      toast("✅ Edit request sent to admin");
+    })
+    .withFailureHandler(function(err) {
+      button.disabled = false;
+      button.innerText = "Send Edit Request";
+      alert("Error: " + err.message);
+    })
+    .createCRMEditRequest({
+      userEmail: CURRENT_USER_EMAIL,
+      userPin: CURRENT_USER_PIN,
+      row: SELECTED_LEAD.row,
+      changes: changes
+    });
+}
+
+function openAdminEditsView() {
+  if (!IS_ADMIN) return;
+  SELECTED_LEAD = null;
+  renderLeads();
+  document.getElementById('emptyView').style.display = 'none';
+  document.getElementById('detailView').style.display = 'none';
+  document.getElementById('newLeadView').style.display = 'none';
+  document.getElementById('editRequestView').style.display = 'none';
+  document.getElementById('adminEditsView').style.display = 'block';
+  showPane('right');
+  loadAdminEditRequests();
+}
+
+function closeAdminEditsView() {
+  document.getElementById('adminEditsView').style.display = 'none';
+  document.getElementById('emptyView').style.display = 'block';
+  showPane('left');
+}
+
+function loadAdminEditRequests() {
+  if (!IS_ADMIN) return;
+  google.script.run
+    .withSuccessHandler(renderAdminEditRequests)
+    .withFailureHandler(function(err) {
+      alert("Error loading edit requests: " + err.message);
+    })
+    .getCRMEditRequests(CURRENT_USER_EMAIL, CURRENT_USER_PIN);
+}
+
+function renderAdminEditRequests(requests) {
+  requests = requests || [];
+  document.getElementById('pendingEditCount').innerText = requests.length;
+  var list = document.getElementById('adminEditRequestsList');
+  if (requests.length === 0) {
+    list.innerHTML = '<div class="empty-hist">No pending edit requests.</div>';
+    return;
+  }
+
+  list.innerHTML = requests.map(function(request) {
+    var changesHtml = Object.keys(request.changes).map(function(field) {
+      var label = EDIT_REQUEST_LABELS[field] || field;
+      var previousValue = request.previousValues[field] === "" ? '<em>(blank)</em>' : esc(request.previousValues[field]);
+      var value = request.changes[field] === "" ? '<em>(blank)</em>' : esc(request.changes[field]);
+      return '<div><b>' + esc(label) + ':</b> ' + previousValue + ' &rarr; ' + value + '</div>';
+    }).join('');
+    return '<div class="edit-request-card">' +
+      '<b>' + esc(request.leadName || "Lead") + '</b>' +
+      '<div class="edit-request-meta">Requested by ' + esc(request.requestedBy) + ' • ' + esc(request.requestedAt) + '</div>' +
+      '<div class="edit-request-changes">' + changesHtml + '</div>' +
+      '<div class="edit-request-actions">' +
+        '<button type="button" class="btn-approve" onclick="reviewEditRequest(\'' + esc(request.id) + '\', \'APPROVE\')">Approve</button>' +
+        '<button type="button" class="btn-reject" onclick="reviewEditRequest(\'' + esc(request.id) + '\', \'REJECT\')">Reject</button>' +
+      '</div></div>';
+  }).join('');
+}
+
+function reviewEditRequest(requestId, action) {
+  var actionLabel = action === "APPROVE" ? "approve" : "reject";
+  if (!confirm("Are you sure you want to " + actionLabel + " this edit request?")) return;
+
+  google.script.run
+    .withSuccessHandler(function() {
+      toast(action === "APPROVE" ? "✅ Edit request approved" : "Edit request rejected");
+      if (action === "APPROVE") reloadLeads();
+      else loadAdminEditRequests();
+    })
+    .withFailureHandler(function(err) {
+      alert("Error: " + err.message);
+    })
+    .reviewCRMEditRequest(CURRENT_USER_EMAIL, CURRENT_USER_PIN, requestId, action);
 }
 
 function saveClientUpdate() {
@@ -358,6 +558,7 @@ function saveClientUpdate() {
   btn.disabled = true; btn.innerText = "Saving & Syncing...";
   var payload = {
     userEmail: CURRENT_USER_EMAIL,
+    userPin: CURRENT_USER_PIN,
     row: SELECTED_LEAD.row,
     dateStr: document.getElementById('logDate').value,
     status: document.getElementById('detStatus').value,
@@ -407,6 +608,7 @@ function submitNewLead() {
   btn.disabled = true; btn.innerText = "Creating...";
   var data = {
     userEmail: CURRENT_USER_EMAIL,
+    userPin: CURRENT_USER_PIN,
     leadName: name,
     phone: document.getElementById('newPhone').value.trim(),
     clientEmail: document.getElementById('newEmail').value.trim(),

@@ -482,6 +482,106 @@
       cursor: not-allowed
     }
 
+    .btn-secondary {
+      background: #e8f0fe;
+      border: 1px solid #d2e3fc;
+      color: var(--blue);
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 40px
+    }
+
+    .btn-secondary:hover {
+      background: #d2e3fc
+    }
+
+    .btn-secondary:disabled {
+      opacity: .6;
+      cursor: not-allowed
+    }
+
+    .edit-lock-notice {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border: 1px solid #d2e3fc;
+      border-radius: 10px;
+      background: #f3f7ff;
+      color: #3c4043;
+      font-size: 13px
+    }
+
+    .edit-view-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px
+    }
+
+    .edit-view-heading h3,
+    .edit-view-heading p {
+      margin-top: 0
+    }
+
+    .edit-view-help {
+      color: var(--mut);
+      font-size: 13px;
+      line-height: 1.45
+    }
+
+    .edit-back-button {
+      margin-bottom: 12px
+    }
+
+    .edit-request-card {
+      padding: 14px;
+      margin-top: 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8fafc
+    }
+
+    .edit-request-meta {
+      color: var(--mut);
+      font-size: 12px;
+      margin: 4px 0 10px
+    }
+
+    .edit-request-changes {
+      display: grid;
+      gap: 6px;
+      overflow-wrap: anywhere
+    }
+
+    .edit-request-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px
+    }
+
+    .btn-approve,
+    .btn-reject {
+      border: 0;
+      border-radius: 8px;
+      padding: 9px 14px;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer
+    }
+
+    .btn-approve {
+      background: #137333
+    }
+
+    .btn-reject {
+      background: #c5221f
+    }
+
     .btn-back {
       display: none;
       background: #fff;

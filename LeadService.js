@@ -19,13 +19,9 @@ function extractNextFollowup(remarksText) {
 }
 
 function verifyAndGetCRMData(emailInput, pinInput) {
-  var email = (emailInput || "").toLowerCase().trim();
-  var pin = (pinInput || "").toString().trim();
-  var user = USERS_CONFIG[email];
-
-  if (!user || user.pin !== pin) {
-    throw new Error("Invalid Email ID ya PIN! Kripya sahi details daalein.");
-  }
+  var authenticated = authenticateUser(emailInput, pinInput);
+  var email = authenticated.email;
+  var user = authenticated.user;
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
@@ -88,9 +84,9 @@ function verifyAndGetCRMData(emailInput, pinInput) {
 }
 
 function updateLeadCRM(payload) {
-  var email = (payload.userEmail || "").toLowerCase().trim();
-  var user = USERS_CONFIG[email];
-  if (!user) throw new Error("Unauthorized user.");
+  var authenticated = authenticateUser(payload.userEmail, payload.userPin);
+  var email = authenticated.email;
+  var user = authenticated.user;
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
@@ -107,26 +103,33 @@ function updateLeadCRM(payload) {
   var clientName = sheet.getRange(row, 2).getDisplayValue();
   var hospitalName = sheet.getRange(row, 4).getDisplayValue();
 
-  if (payload.status) sheet.getRange(row, 6).setValue(payload.status);
-  if (payload.city !== undefined) sheet.getRange(row, colMap.addressCol).setValue(payload.city);
-  if (payload.phone !== undefined) {
-    sheet.getRange(row, colMap.phoneCol).setValue(payload.phone);
-    sheet.getRange(row, colMap.waCol).setFormula('=HYPERLINK("http://wa.me/91"&L' + row + ', B' + row + ')');
-  }
-  if (payload.clientEmail !== undefined) sheet.getRange(row, colMap.emailCol).setValue(payload.clientEmail);
-  if (payload.mapLocation !== undefined) sheet.getRange(row, colMap.mapCol).setValue(payload.mapLocation);
-  if (payload.amount !== undefined && payload.amount !== "") sheet.getRange(row, colMap.amountCol).setValue(payload.amount);
-
   if (user.role === "ADMIN") {
-    if (payload.salesExec) sheet.getRange(row, 9).setValue(payload.salesExec);
+    if (payload.status) sheet.getRange(row, 6).setValue(payload.status);
+    if (payload.city !== undefined) sheet.getRange(row, colMap.addressCol).setValue(payload.city);
+    if (payload.phone !== undefined) {
+      sheet.getRange(row, colMap.phoneCol).setValue(payload.phone);
+      sheet.getRange(row, colMap.waCol).setFormula('=HYPERLINK("http://wa.me/91"&L' + row + ', B' + row + ')');
+    }
+    if (payload.clientEmail !== undefined) sheet.getRange(row, colMap.emailCol).setValue(payload.clientEmail);
+    if (payload.mapLocation !== undefined) sheet.getRange(row, colMap.mapCol).setValue(payload.mapLocation);
+    if (payload.amount !== undefined && payload.amount !== "") sheet.getRange(row, colMap.amountCol).setValue(payload.amount);
+
+    if (payload.salesExec) {
+      sheet.getRange(row, 9).setValue(payload.salesExec);
+      salesExec = payload.salesExec;
+    }
     if (payload.assignedTo) {
       sheet.getRange(row, 10).setValue(payload.assignedTo);
       assignedTo = payload.assignedTo;
     }
   }
 
+  var leadPhone = sheet.getRange(row, colMap.phoneCol).getDisplayValue();
+  var leadCity = sheet.getRange(row, colMap.addressCol).getDisplayValue();
+  var leadMapLocation = sheet.getRange(row, colMap.mapCol).getDisplayValue();
   var parts = payload.dateStr.split("-");
   var formattedDate = parts[2] + "-" + parts[1] + "-" + parts[0].slice(-2);
+  var recordedTime = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "HH:mm:ss");
 
   var fileLinkText = "";
   if (payload.fileData && payload.fileData.bytes) {
@@ -148,9 +151,9 @@ function updateLeadCRM(payload) {
     var startDateTime = new Date(payload.followupDate + "T" + fTime + ":00");
     var endDateTime = new Date(startDateTime.getTime() + 30 * 60000);
 
-    var mapInfo = payload.mapLocation ? "\nLocation/Map: " + payload.mapLocation : (payload.city ? "\nCity: " + payload.city : "");
+    var mapInfo = leadMapLocation ? "\nLocation/Map: " + leadMapLocation : (leadCity ? "\nCity: " + leadCity : "");
     var eventTitle = "[" + fType + "] " + clientName + (hospitalName ? " (" + hospitalName + ")" : "");
-    var eventDesc = "Type: " + fType + "\nSales Exec: " + salesExec + "\nSenior: " + assignedTo + "\nPhone: " + (payload.phone || "") + mapInfo + "\nNote: " + (payload.note || "Follow-up");
+    var eventDesc = "Type: " + fType + "\nSales Exec: " + salesExec + "\nSenior: " + assignedTo + "\nPhone: " + leadPhone + mapInfo + "\nNote: " + (payload.note || "Follow-up");
 
     var guests = "vishal@medgenz.com";
     if (email !== "vishal@medgenz.com" && email !== "sales@medgenz.com") guests += "," + email;
@@ -158,7 +161,7 @@ function updateLeadCRM(payload) {
     var calendar = CalendarApp.getDefaultCalendar();
     var event = calendar.createEvent(eventTitle, startDateTime, endDateTime, {
       description: eventDesc,
-      location: payload.mapLocation || payload.city || "",
+      location: leadMapLocation || leadCity || "",
       guests: guests,
       sendInvites: true
     });
@@ -172,7 +175,7 @@ function updateLeadCRM(payload) {
   var cell = sheet.getRange(row, colMap.remarksCol);
   var existingText = cell.getDisplayValue();
   var mainNote = payload.note ? payload.note : (fileLinkText ? "File Uploaded" : (followupText ? "Follow-up Scheduled" : "Details Updated"));
-  var newEntry = formattedDate + " : " + mainNote + followupText + fileLinkText + " (" + user.displayName + ")";
+  var newEntry = formattedDate + " " + recordedTime + " : " + mainNote + followupText + fileLinkText + " (" + user.displayName + ")";
   var updatedText = existingText ? newEntry + "\n" + existingText : newEntry;
 
   cell.setValue(updatedText);
@@ -180,9 +183,9 @@ function updateLeadCRM(payload) {
 }
 
 function createNewLeadCRM(leadData) {
-  var email = (leadData.userEmail || "").toLowerCase().trim();
-  var user = USERS_CONFIG[email];
-  if (!user) throw new Error("Unauthorized user.");
+  var authenticated = authenticateUser(leadData.userEmail, leadData.userPin);
+  var email = authenticated.email;
+  var user = authenticated.user;
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
@@ -244,7 +247,8 @@ function createNewLeadCRM(leadData) {
 
   if (leadData.initialRemark) {
     var shortDate = dd + "-" + mm + "-" + yyyy.toString().slice(-2);
-    sheet.getRange(targetRow, colMap.remarksCol).setValue(shortDate + " : " + leadData.initialRemark + " (" + user.displayName + ")");
+    var recordedTime = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "HH:mm:ss");
+    sheet.getRange(targetRow, colMap.remarksCol).setValue(shortDate + " " + recordedTime + " : " + leadData.initialRemark + " (" + user.displayName + ")");
   }
 
   return { success: true };

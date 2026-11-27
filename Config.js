@@ -1,4 +1,5 @@
 var SHEET_NAME = "MedGenz Client List 2026";
+var EDIT_REQUESTS_SHEET_NAME = "CRM Edit Requests";
 
 var USERS_CONFIG = {
   "sales@medgenz.com": { role: "ADMIN", displayName: "Admin (Sales)", pin: "1111", names: [] },

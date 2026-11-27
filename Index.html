@@ -34,6 +34,9 @@
   <div class="container" id="mainContainer">
     <div class="left-panel">
       <div class="toolbar">
+        <div class="toolbar-row" id="adminEditsToolbar" style="display:none">
+          <button type="button" class="btn-add" onclick="openAdminEditsView()">Edits (<span id="pendingEditCount">0</span>)</button>
+        </div>
         <div class="fu-dashboard">
           <div class="fu-pill fu-all active" id="pill-ALL" onclick="setFollowupFilter('ALL')">All
             Leads<span id="cnt-ALL">0</span></div>
@@ -96,6 +99,10 @@
           <div class="stat-grid" id="detStats"></div>
         </div>
         <div class="card">
+          <div class="edit-lock-notice" id="editLockNotice" style="display:none">
+            <span>Lead details are locked after creation. Request changes from an admin.</span>
+            <button type="button" class="btn-secondary" onclick="openEditRequestForm()">Request Edit</button>
+          </div>
           <div class="grid-3">
             <div><label>Contact Number (WhatsApp):</label><input type="tel" id="detPhone" placeholder="e.g. 9876543210">
             </div>
@@ -194,6 +201,44 @@
         <label>First Remark / Conversation:</label>
         <textarea id="newRemark" rows="3" placeholder="Pehli baat-cheet ki details..."></textarea>
         <button class="btn-primary" id="createBtn" onclick="submitNewLead()">Create Lead</button>
+      </div>
+
+      <div id="editRequestView" class="card" style="display:none">
+        <div class="edit-view-heading">
+          <h3>Request Lead Changes</h3>
+          <button type="button" class="btn-secondary" onclick="cancelEditRequest()">Cancel</button>
+        </div>
+        <p class="edit-view-help">Only changed fields are sent to the admin for approval. Your request will not change the lead until it is approved.</p>
+        <div class="grid-2">
+          <div><label>Client / Lead Name:</label><input type="text" id="editReqLeadName"></div>
+          <div><label>Category:</label><select id="editReqCategory"></select></div>
+          <div><label>Hospital / Company:</label><input type="text" id="editReqHospital"></div>
+          <div><label>Lead Status:</label><select id="editReqStatus"><option value="HOT">HOT</option><option value="WARM">WARM</option><option value="COLD">COLD</option><option value="CONVERTED">CONVERTED</option><option value="LOST">LOST</option></select></div>
+          <div><label>Lead Came From:</label><select id="editReqSource"></select></div>
+          <div><label>Sales Executive:</label><select id="editReqSalesExec"></select></div>
+          <div><label>Senior Support / Closer:</label><select id="editReqAssignedTo"></select></div>
+          <div><label>Contact Number:</label><input type="tel" id="editReqPhone"></div>
+          <div><label>Client Email:</label><input type="email" id="editReqClientEmail"></div>
+          <div><label>Deal Amount (₹):</label><input type="text" id="editReqAmount" inputmode="decimal"></div>
+          <div><label>City / State:</label><input type="text" id="editReqCity"></div>
+          <div><label>Address / Maps Link:</label><input type="text" id="editReqMapLocation"></div>
+          <div><label>Scope of Work:</label><input type="text" id="editReqScopeOfWork"></div>
+        </div>
+        <button type="button" class="btn-primary" id="sendEditRequestBtn" onclick="submitEditRequest()">Send Edit Request</button>
+      </div>
+
+      <div id="adminEditsView" style="display:none">
+        <button type="button" class="btn-secondary edit-back-button" onclick="closeAdminEditsView()">← Back to Leads</button>
+        <div class="card">
+          <div class="edit-view-heading">
+            <div>
+              <h3>Edits</h3>
+              <p class="edit-view-help">Review pending requests to change lead details.</p>
+            </div>
+            <button type="button" class="btn-secondary" onclick="loadAdminEditRequests()">Refresh</button>
+          </div>
+          <div id="adminEditRequestsList"><div class="empty-hist">Loading edit requests...</div></div>
+        </div>
       </div>
     </div>
   </div>
