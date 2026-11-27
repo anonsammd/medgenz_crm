@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      body { font-family: Arial, sans-serif; padding: 12px; color: #202124; font-size: 13px; }
+      h3 { margin: 0 0 4px 0; color: #1a73e8; font-size: 16px; }
+      .sub-info { font-size: 11px; color: #5f6368; margin-bottom: 10px; }
+      .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-weight: bold; font-size: 11px; }
+      .badge-ok { background: #e6f4ea; color: #137333; }
+      .badge-lock { background: #fce8e6; color: #c5221f; }
+      
+      label { font-weight: bold; font-size: 11px; display: block; margin-top: 10px; color: #3c4043; }
+      input[type="date"], input[type="time"], input[type="file"], select, textarea {
+        width: 100%; padding: 7px; margin-top: 4px; box-sizing: border-box;
+        border: 1px solid #dadce0; border-radius: 4px; font-family: inherit; font-size: 12px;
+      }
+      .row-flex { display: flex; gap: 8px; }
+      .row-flex > div { flex: 1; }
+      
+      .box-section { background: #f8f9fa; padding: 8px; border-radius: 6px; border: 1px solid #e8eaed; margin-top: 10px; }
+      
+      button {
+        margin-top: 12px; width: 100%; padding: 10px; background-color: #1a73e8;
+        color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 13px;
+      }
+      button:hover { background-color: #1557b0; }
+      button:disabled { background-color: #dadce0; color: #80868b; cursor: not-allowed; }
+      
+      #history {
+        margin-top: 8px; background: #fff; padding: 8px; border-radius: 4px;
+        border: 1px solid #dadce0; white-space: pre-wrap; font-size: 12px;
+        max-height: 220px; overflow-y: auto; word-break: break-word;
+      }
+      #history a { color: #1a73e8; text-decoration: underline; font-weight: bold; }
+      #lockNotice {
+        display: none; background: #fce8e6; color: #c5221f; padding: 8px;
+        border-radius: 4px; font-size: 12px; margin-top: 8px; font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <h3 id="clientTitle">Kisi client ki row par click karein...</h3>
+    <div class="sub-info" id="clientMeta">Auto-sync active</div>
+    <div id="lockNotice">🔒 View Only: Ye client kisi aur ko assigned hai. Aap ise edit nahi kar sakte.</div>
+    
+    <input type="hidden" id="rowNum">
+
+    <div id="formContainer">
+      <div class="row-flex">
+        <div>
+          <label for="convDate">Log Date:</label>
+          <input type="date" id="convDate">
+        </div>
+        <div>
+          <label for="leadStatus">Lead Status:</label>
+          <select id="leadStatus">
+            <option value="HOT">HOT</option>
+            <option value="WARM">WARM</option>
+            <option value="COLD">COLD</option>
+            <option value="CONVERTED">CONVERTED</option>
+            <option value="LOST">LOST</option>
+          </select>
+        </div>
+      </div>
+      
+      <label for="convNote">Conversation / Remark:</label>
+      <textarea id="convNote" rows="3" placeholder="Client se kya baat hui, quotation details..."></textarea>
+
+      <div class="box-section">
+        <label style="margin-top:0; color:#1a73e8;">📅 Next Follow-up / Meeting (Google Calendar):</label>
+        <div class="row-flex">
+          <div>
+            <input type="date" id="followupDate">
+          </div>
+          <div>
+            <input type="time" id="followupTime" value="11:00">
+          </div>
+        </div>
+      </div>
+
+      <label for="clientFile">📎 Attach File (PDF, DWG, Photo, Quotation):</label>
+      <input type="file" id="clientFile">
+      
+      <button id="saveBtn" onclick="saveData()">Save & Sync Calendar</button>
+    </div>
+    
+    <label>Purani Conversation & Files:</label>
+    <div id="history">Koi history nahi hai.</div>
+
+    <script>
+      document.getElementById('convDate').valueAsDate = new Date();
+      var currentLoadedRow = null;
+
+      function formatHistoryLinks(text) {
+        if (!text) return "Abhi tak koi remark nahi hai.";
+        var escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        return escaped.replace(/(https?:\/\/[^\s\]]+)/g, '<a href="$1" target="_blank">Open File</a>');
+      }
+
+      function checkSelectedRow() {
+        google.script.run.withSuccessHandler(function(data) {
+          if (data.error) {
+            document.getElementById('clientTitle').innerText = data.error;
+            document.getElementById('clientMeta').innerText = "Logged in: " + (data.userEmail || "");
+            currentLoadedRow = null;
+            return;
+          }
+          if (data.row !== currentLoadedRow) {
+            currentLoadedRow = data.row;
+            document.getElementById('rowNum').value = data.row;
+            document.getElementById('clientTitle').innerText = data.clientName;
+            
+            var badge = data.canEdit 
+              ? '<span class="badge badge-ok">Editable</span>' 
+              : '<span class="badge badge-lock">Locked</span>';
+            document.getElementById('clientMeta').innerHTML = "Assigned: <b>" + data.assignedTo + "</b> | " + badge;
+            
+            document.getElementById('leadStatus').value = data.status;
+            document.getElementById('history').innerHTML = formatHistoryLinks(data.remarks);
+            
+            // Permission ke hisaab se form lock/unlock karein
+            var inputs = document.querySelectorAll('#formContainer input, #formContainer select, #formContainer textarea, #saveBtn');
+            inputs.forEach(function(el) { el.disabled = !data.canEdit; });
+            document.getElementById('lockNotice').style.display = data.canEdit ? 'none' : 'block';
+
+            // Fields reset
+            document.getElementById('convNote').value = "";
+            document.getElementById('followupDate').value = "";
+            document.getElementById('clientFile').value = "";
+          }
+        }).getSelectedClientData();
+      }
+
+      function saveData() {
+        var row = document.getElementById('rowNum').value;
+        var dateVal = document.getElementById('convDate').value;
+        var statusVal = document.getElementById('leadStatus').value;
+        var noteVal = document.getElementById('convNote').value.trim();
+        var followupDate = document.getElementById('followupDate').value;
+        var followupTime = document.getElementById('followupTime').value;
+        var file = document.getElementById('clientFile').files[0];
+        
+        if (!row || !dateVal) {
+          alert("Kripya valid client aur date select karein.");
+          return;
+        }
+
+        var btn = document.getElementById('saveBtn');
+        btn.disabled = true;
+        btn.innerText = "Saving & Syncing...";
+
+        var payload = {
+          row: row,
+          dateStr: dateVal,
+          status: statusVal,
+          note: noteVal,
+          followupDate: followupDate,
+          followupTime: followupTime,
+          fileData: null
+        };
+
+        if (file) {
+          var reader = new FileReader();
+          reader.onload = function(e) {
+            payload.fileData = {
+              bytes: e.target.result.split(',')[1],
+              mimeType: file.type || "application/octet-stream",
+              fileName: file.name
+            };
+            sendPayload(payload);
+          };
+          reader.readAsDataURL(file);
+        } else {
+          sendPayload(payload);
+        }
+      }
+
+      function sendPayload(payload) {
+        google.script.run
+          .withSuccessHandler(function(updatedRemarks) {
+            document.getElementById('history').innerHTML = formatHistoryLinks(updatedRemarks);
+            document.getElementById('convNote').value = "";
+            document.getElementById('followupDate').value = "";
+            document.getElementById('clientFile').value = "";
+            var btn = document.getElementById('saveBtn');
+            btn.disabled = false;
+            btn.innerText = "Save & Sync Calendar";
+          })
+          .withFailureHandler(function(err) {
+            alert(err.message);
+            var btn = document.getElementById('saveBtn');
+            btn.disabled = false;
+            btn.innerText = "Save & Sync Calendar";
+          })
+          .saveCRMUpdate(payload);
+      }
+
+      setInterval(checkSelectedRow, 1500);
+      checkSelectedRow();
+    </script>
+  </body>
+</html>
