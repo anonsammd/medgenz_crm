@@ -5,7 +5,7 @@
   <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b57d0">
+  <meta name="theme-color" content="#080c13">
   <?!= include('Styles'); ?>
 </head>
 
@@ -36,6 +36,7 @@
       <div class="toolbar">
         <div class="toolbar-row" id="adminEditsToolbar" style="display:none">
           <button type="button" class="btn-add" onclick="openAdminEditsView()">Edits (<span id="pendingEditCount">0</span>)</button>
+          <button type="button" class="btn-analytics" onclick="openAdminDashboard()">📊 Analytics</button>
         </div>
         <div class="fu-dashboard">
           <div class="fu-pill fu-all active" id="pill-ALL" onclick="setFollowupFilter('ALL')">All
@@ -112,9 +113,24 @@
             </div>
           </div>
           <div class="grid-2">
-            <div><label>City / State:</label><input type="text" id="detCity" placeholder="e.g. Delhi"></div>
-            <div><label>📍 Full Address / Google Maps Link:</label><input type="text" id="detMapLocation" placeholder="Address ya Maps URL paste karein">
+            <div><label>Address / City:</label><input type="text" id="detCity" placeholder="e.g. Delhi"></div>
+            <div id="detMapLocationWrap"><label>📍 Full Address / Google Maps Link:</label><input type="text" id="detMapLocation" placeholder="Address ya Maps URL paste karein">
             </div>
+          </div>
+          <div class="grid-scope">
+            <div><label>🛠 Scope of Work:</label>
+              <div class="ss-wrap" id="ss-detScope">
+                <input type="hidden" id="detScope" value="">
+                <div class="ss-control">
+                  <input type="text" class="ss-input" placeholder="Search Scope of Work..." autocomplete="off">
+                  <button type="button" class="ss-clear" title="Clear" aria-label="Clear selection">&times;</button>
+                  <span class="ss-arrow">▾</span>
+                </div>
+                <div class="ss-menu" role="listbox"></div>
+              </div>
+            </div>
+            <div><label>QTY:</label><input type="text" id="detQty" inputmode="decimal" placeholder="e.g. 1"></div>
+            <div><label>UNIT:</label><select id="detUnit"><option value="">-- Select Unit --</option></select></div>
           </div>
           <div class="grid-2">
             <div><label>Log Date:</label><input type="date" id="logDate"></div>
@@ -174,11 +190,24 @@
           </div>
           <div><label>Hospital / Company:</label><input type="text" id="newHospital" placeholder="e.g. City Hospital">
           </div>
-          <div><label>City / State:</label><input type="text" id="newCity" placeholder="e.g. Delhi"></div>
+          <div><label>Address / City:</label><input type="text" id="newCity" placeholder="e.g. Delhi"></div>
         </div>
-        <div><label>📍 Full Address / Google Maps Link:</label><input type="text" id="newMapLocation" placeholder="Client ka full address ya Google Maps link paste karein">
+        <div id="newMapLocationWrap"><label>📍 Full Address / Google Maps Link:</label><input type="text" id="newMapLocation" placeholder="Client ka full address ya Google Maps link paste karein">
         </div>
-        <div><label>🛠 Scope of Work:</label><input type="text" id="newScope" placeholder="e.g. 2 OT, Semi Modular OT, MOT Repairing Work">
+        <div class="grid-scope">
+          <div><label>🛠 Scope of Work:</label>
+            <div class="ss-wrap" id="ss-newScope">
+              <input type="hidden" id="newScope" value="">
+              <div class="ss-control">
+                <input type="text" class="ss-input" placeholder="Search Scope of Work..." autocomplete="off">
+                <button type="button" class="ss-clear" title="Clear" aria-label="Clear selection">&times;</button>
+                <span class="ss-arrow">▾</span>
+              </div>
+              <div class="ss-menu" role="listbox"></div>
+            </div>
+          </div>
+          <div><label>QTY:</label><input type="text" id="newQty" inputmode="decimal" placeholder="e.g. 1"></div>
+          <div><label>UNIT:</label><select id="newUnit"><option value="">-- Select Unit --</option></select></div>
         </div>
         <div class="grid-3">
           <div><label>Deal Amount (₹):</label><input type="text" id="newAmount" inputmode="decimal" placeholder="e.g. 50000">
@@ -220,9 +249,21 @@
           <div><label>Contact Number:</label><input type="tel" id="editReqPhone"></div>
           <div><label>Client Email:</label><input type="email" id="editReqClientEmail"></div>
           <div><label>Deal Amount (₹):</label><input type="text" id="editReqAmount" inputmode="decimal"></div>
-          <div><label>City / State:</label><input type="text" id="editReqCity"></div>
-          <div><label>Address / Maps Link:</label><input type="text" id="editReqMapLocation"></div>
-          <div><label>Scope of Work:</label><input type="text" id="editReqScopeOfWork"></div>
+          <div><label>Address / City:</label><input type="text" id="editReqCity"></div>
+          <div id="editReqMapLocationWrap"><label>Address / Maps Link:</label><input type="text" id="editReqMapLocation"></div>
+          <div><label>Scope of Work:</label>
+            <div class="ss-wrap" id="ss-editReqScopeOfWork">
+              <input type="hidden" id="editReqScopeOfWork" value="">
+              <div class="ss-control">
+                <input type="text" class="ss-input" placeholder="Search Scope of Work..." autocomplete="off">
+                <button type="button" class="ss-clear" title="Clear" aria-label="Clear selection">&times;</button>
+                <span class="ss-arrow">▾</span>
+              </div>
+              <div class="ss-menu" role="listbox"></div>
+            </div>
+          </div>
+          <div><label>QTY:</label><input type="text" id="editReqQty" inputmode="decimal" placeholder="e.g. 1"></div>
+          <div><label>UNIT:</label><select id="editReqUnit"><option value="">-- Select Unit --</option></select></div>
         </div>
         <button type="button" class="btn-primary" id="sendEditRequestBtn" onclick="submitEditRequest()">Send Edit Request</button>
       </div>
@@ -239,6 +280,30 @@
           </div>
           <div id="adminEditRequestsList"><div class="empty-hist">Loading edit requests...</div></div>
         </div>
+      </div>
+
+      <div id="adminDashboardView" style="display:none">
+        <div class="dash-topbar">
+          <div>
+            <h3>📊 Admin Analytics Dashboard</h3>
+            <p class="edit-view-help" id="dashSubtitle" style="margin:2px 0 0">Live overview across all leads</p>
+          </div>
+          <div class="dash-controls">
+            <select id="dashPeriod" onchange="renderAdminDashboard()">
+              <option value="ALL">All Time</option>
+              <option value="THIS_MONTH">This Month</option>
+              <option value="LAST_30">Last 30 Days</option>
+              <option value="LAST_7">Last 7 Days</option>
+            </select>
+            <select id="dashAssignee" onchange="renderAdminDashboard()">
+              <option value="ALL">All Team / Seniors</option>
+            </select>
+            <button type="button" class="btn-secondary" onclick="reloadLeads()">↻ Refresh</button>
+            <button type="button" class="btn-secondary" onclick="closeAdminDashboard()">← Leads</button>
+          </div>
+        </div>
+        <div class="dash-kpis" id="dashKpis"></div>
+        <div class="dash-grid" id="dashCharts"></div>
       </div>
     </div>
   </div>

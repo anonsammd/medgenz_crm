@@ -56,6 +56,11 @@ function verifyAndGetCRMData(emailInput, pinInput) {
           lastInteraction: colMap.lastInteractionCol ? (r[colMap.lastInteractionCol - 1] || "").toString().trim() : "",
           lastCalled: colMap.lastCalledCol ? (r[colMap.lastCalledCol - 1] || "").toString().trim() : "",
           scopeOfWork: colMap.scopeCol ? (r[colMap.scopeCol - 1] || "").toString().trim() : "",
+          qty: colMap.qtyCol ? (r[colMap.qtyCol - 1] || "").toString().trim() : "",
+          unit: colMap.unitCol ? (r[colMap.unitCol - 1] || "").toString().trim() : "",
+          quotation: colMap.quotationCol ? (r[colMap.quotationCol - 1] || "").toString().trim() : "",
+          closingMonth: colMap.closingMonthCol ? (r[colMap.closingMonthCol - 1] || "").toString().trim() : "",
+          followupStatus: colMap.followupStatusCol ? (r[colMap.followupStatusCol - 1] || "").toString().trim() : "",
           status: statusVal,
           source: r[7],
           salesExec: salesExec || "Unassigned",
@@ -63,7 +68,7 @@ function verifyAndGetCRMData(emailInput, pinInput) {
           city: (r[colMap.addressCol - 1] || "").toString().trim(),
           phone: (r[colMap.phoneCol - 1] || "").toString().trim(),
           clientEmail: (r[colMap.emailCol - 1] || "").toString().trim(),
-          mapLocation: (r[colMap.mapCol - 1] || "").toString().trim(),
+          mapLocation: colMap.mapCol ? (r[colMap.mapCol - 1] || "").toString().trim() : "",
           amount: r[colMap.amountCol - 1] || "0",
           remarks: remarksVal,
           nextFollowup: nextFollowup
@@ -77,8 +82,12 @@ function verifyAndGetCRMData(emailInput, pinInput) {
     role: user.role,
     isAdmin: isAdmin,
     displayName: user.displayName,
+    teamPhoneNumbers: isAdmin ? getTeamPhoneNumbers() : {},
+    hasMapCol: colMap.mapCol > 0,
     categoryOptions: getListOptions(sheet, 3),  // Col C: Category
     sourceOptions: getListOptions(sheet, 8),    // Col H: Lead Came From
+    scopeOptions: mergeUniqueOptions_(SCOPE_OF_WORK_OPTIONS, colMap.scopeCol ? getListOptions(sheet, colMap.scopeCol) : []),
+    unitOptions: mergeUniqueOptions_(UNIT_OPTIONS, colMap.unitCol ? getListOptions(sheet, colMap.unitCol) : []),
     leads: leads.reverse()
   };
 }
@@ -108,11 +117,18 @@ function updateLeadCRM(payload) {
     if (payload.city !== undefined) sheet.getRange(row, colMap.addressCol).setValue(payload.city);
     if (payload.phone !== undefined) {
       sheet.getRange(row, colMap.phoneCol).setValue(payload.phone);
-      sheet.getRange(row, colMap.waCol).setFormula('=HYPERLINK("http://wa.me/91"&L' + row + ', B' + row + ')');
+      sheet.getRange(row, colMap.waCol).setFormula('=HYPERLINK("http://wa.me/91"&' + colToLetter_(colMap.phoneCol) + row + ', B' + row + ')');
     }
     if (payload.clientEmail !== undefined) sheet.getRange(row, colMap.emailCol).setValue(payload.clientEmail);
-    if (payload.mapLocation !== undefined) sheet.getRange(row, colMap.mapCol).setValue(payload.mapLocation);
+    if (payload.mapLocation !== undefined && colMap.mapCol) sheet.getRange(row, colMap.mapCol).setValue(payload.mapLocation);
     if (payload.amount !== undefined && payload.amount !== "") sheet.getRange(row, colMap.amountCol).setValue(payload.amount);
+    if (payload.scopeOfWork !== undefined && colMap.scopeCol) {
+      sheet.getRange(row, colMap.scopeCol).setValue(normalizeForCellValidation_(sheet, row, colMap.scopeCol, payload.scopeOfWork, "Scope of Work"));
+    }
+    if (payload.qty !== undefined && colMap.qtyCol) sheet.getRange(row, colMap.qtyCol).setValue(payload.qty);
+    if (payload.unit !== undefined && colMap.unitCol) {
+      sheet.getRange(row, colMap.unitCol).setValue(normalizeForCellValidation_(sheet, row, colMap.unitCol, payload.unit, "UNIT"));
+    }
 
     if (payload.salesExec) {
       sheet.getRange(row, 9).setValue(payload.salesExec);
@@ -126,7 +142,7 @@ function updateLeadCRM(payload) {
 
   var leadPhone = sheet.getRange(row, colMap.phoneCol).getDisplayValue();
   var leadCity = sheet.getRange(row, colMap.addressCol).getDisplayValue();
-  var leadMapLocation = sheet.getRange(row, colMap.mapCol).getDisplayValue();
+  var leadMapLocation = colMap.mapCol ? sheet.getRange(row, colMap.mapCol).getDisplayValue() : "";
   var parts = payload.dateStr.split("-");
   var formattedDate = parts[2] + "-" + parts[1] + "-" + parts[0].slice(-2);
   var recordedTime = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "HH:mm:ss");
@@ -238,12 +254,18 @@ function createNewLeadCRM(leadData) {
   sheet.getRange(targetRow, colMap.addressCol).setValue(leadData.city || "");
 
   if (leadData.phone) sheet.getRange(targetRow, colMap.phoneCol).setValue(leadData.phone);
-  sheet.getRange(targetRow, colMap.waCol).setFormula('=HYPERLINK("http://wa.me/91"&L' + targetRow + ', B' + targetRow + ')');
+  sheet.getRange(targetRow, colMap.waCol).setFormula('=HYPERLINK("http://wa.me/91"&' + colToLetter_(colMap.phoneCol) + targetRow + ', B' + targetRow + ')');
 
   if (leadData.clientEmail) sheet.getRange(targetRow, colMap.emailCol).setValue(leadData.clientEmail);
-  if (leadData.mapLocation) sheet.getRange(targetRow, colMap.mapCol).setValue(leadData.mapLocation);
+  if (leadData.mapLocation && colMap.mapCol) sheet.getRange(targetRow, colMap.mapCol).setValue(leadData.mapLocation);
   if (leadData.amount) sheet.getRange(targetRow, colMap.amountCol).setValue(leadData.amount);
-  if (leadData.scopeOfWork && colMap.scopeCol) sheet.getRange(targetRow, colMap.scopeCol).setValue(leadData.scopeOfWork);
+  if (leadData.scopeOfWork && colMap.scopeCol) {
+    sheet.getRange(targetRow, colMap.scopeCol).setValue(normalizeForCellValidation_(sheet, targetRow, colMap.scopeCol, leadData.scopeOfWork, "Scope of Work"));
+  }
+  if (leadData.qty !== undefined && leadData.qty !== "" && colMap.qtyCol) sheet.getRange(targetRow, colMap.qtyCol).setValue(leadData.qty);
+  if (leadData.unit && colMap.unitCol) {
+    sheet.getRange(targetRow, colMap.unitCol).setValue(normalizeForCellValidation_(sheet, targetRow, colMap.unitCol, leadData.unit, "UNIT"));
+  }
 
   if (leadData.initialRemark) {
     var shortDate = dd + "-" + mm + "-" + yyyy.toString().slice(-2);

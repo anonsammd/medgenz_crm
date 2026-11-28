@@ -36,7 +36,9 @@ function getLeadEditColumns_(colMap) {
     clientEmail: colMap.emailCol,
     mapLocation: colMap.mapCol,
     amount: colMap.amountCol,
-    scopeOfWork: colMap.scopeCol
+    scopeOfWork: colMap.scopeCol,
+    qty: colMap.qtyCol,
+    unit: colMap.unitCol
   };
 }
 
@@ -89,7 +91,7 @@ function createCRMEditRequest(payload) {
       throw new Error("Invalid value for " + field + ".");
     }
 
-    var value = requestedValues[field].trim();
+    var value = normalizeForCellValidation_(leadSheet, row, columns[field], requestedValues[field].trim(), field);
     if (value !== currentValues[field]) {
       changes[field] = value;
       previousValues[field] = currentValues[field];
@@ -141,7 +143,7 @@ function getCRMEditRequests(emailInput, pinInput) {
   return requests;
 }
 
-function reviewCRMEditRequest(emailInput, pinInput, requestId, action) {
+function reviewCRMEditRequest(emailInput, pinInput, requestId, action, overrides) {
   var authenticated = authenticateUser(emailInput, pinInput);
   var email = authenticated.email;
   if (authenticated.user.role !== "ADMIN") throw new Error("Admin access required.");
@@ -185,9 +187,17 @@ function reviewCRMEditRequest(emailInput, pinInput, requestId, action) {
       if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
         throw new Error("The edit request contains invalid changes.");
       }
+      if (overrides && typeof overrides === "object" && !Array.isArray(overrides)) {
+        Object.keys(overrides).forEach(function(field) {
+          if (Object.prototype.hasOwnProperty.call(changes, field) && typeof overrides[field] === "string") {
+            changes[field] = overrides[field].trim();
+          }
+        });
+      }
 
       var fields = Object.keys(changes);
       if (fields.length === 0) throw new Error("The edit request contains no changes.");
+      var normalizedChanges = {};
       fields.forEach(function(field) {
         if (!Object.prototype.hasOwnProperty.call(columns, field)) {
           throw new Error("Invalid lead field in edit request: " + field);
@@ -195,16 +205,18 @@ function reviewCRMEditRequest(emailInput, pinInput, requestId, action) {
         if (!columns[field] || typeof changes[field] !== "string") {
           throw new Error("Invalid value in edit request for " + field + ".");
         }
+        normalizedChanges[field] = normalizeForCellValidation_(leadSheet, leadRow, columns[field], changes[field], field);
       });
 
       fields.forEach(function(field) {
-        leadSheet.getRange(leadRow, columns[field]).setValue(changes[field]);
+        leadSheet.getRange(leadRow, columns[field]).setValue(normalizedChanges[field]);
         if (field === "phone") {
           leadSheet.getRange(leadRow, colMap.waCol).setFormula(
-            '=HYPERLINK("http://wa.me/91"&L' + leadRow + ', B' + leadRow + ')'
+            '=HYPERLINK("http://wa.me/91"&' + colToLetter_(colMap.phoneCol) + leadRow + ', B' + leadRow + ')'
           );
         }
       });
+      requestSheet.getRange(requestSheetRow, 6).setValue(JSON.stringify(normalizedChanges));
     }
 
     requestSheet.getRange(requestSheetRow, 7, 1, 3).setValues([[
